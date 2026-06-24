@@ -1,0 +1,628 @@
+import React, { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import Webcam from "react-webcam";
+import {
+  submitCameraAssessment,
+  submitStreamAssessment,
+} from "../services/api";
+
+const CameraAssessment = () => {
+  const navigate = useNavigate();
+  const webcamRef = useRef(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const [faceDetected, setFaceDetected] = useState(false);
+  const [stressLevel, setStressLevel] = useState(null);
+  const [frames, setFrames] = useState([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [showResults, setShowResults] = useState(false);
+  const streamInterval = useRef(null);
+  const startTime = useRef(null);
+
+  const captureFrame = async () => {
+    if (webcamRef.current) {
+      const imageSrc = webcamRef.current.getScreenshot();
+      return imageSrc;
+    }
+    return null;
+  };
+
+  const handleSingleCapture = async () => {
+    setIsCapturing(true);
+    setLoading(true);
+    setError("");
+    setResult(null);
+    setShowResults(false);
+    startTime.current = Date.now();
+
+    try {
+      const image = await captureFrame();
+      if (!image) {
+        setError("Failed to capture image");
+        setIsCapturing(false);
+        setLoading(false);
+        return;
+      }
+
+      const response = await submitCameraAssessment({ image });
+      if (response.success) {
+        setResult(response.data);
+        setStressLevel(response.data.stress_level);
+        setFaceDetected(true);
+        setShowResults(true);
+      } else {
+        setError(response.error || "Analysis failed");
+      }
+    } catch (err) {
+      setError(err.error || "An error occurred");
+    } finally {
+      setIsCapturing(false);
+      setLoading(false);
+    }
+  };
+
+  const startStreaming = async () => {
+    setIsStreaming(true);
+    setLoading(true);
+    setError("");
+    setResult(null);
+    setShowResults(false);
+    setFrames([]);
+    startTime.current = Date.now();
+
+    let capturedFrames = [];
+    let captureCount = 0;
+    const maxFrames = 10;
+
+    streamInterval.current = setInterval(async () => {
+      if (captureCount >= maxFrames) {
+        try {
+          const response = await submitStreamAssessment({
+            frames: capturedFrames,
+          });
+          if (response.success) {
+            setResult(response.data);
+            setStressLevel(response.data.stress_level);
+            setFaceDetected(true);
+            setShowResults(true);
+          }
+        } catch (err) {
+          setError(err.error || "Stream analysis failed");
+        }
+        setLoading(false);
+        setIsStreaming(false);
+        clearInterval(streamInterval.current);
+        return;
+      }
+
+      const image = await captureFrame();
+      if (image) {
+        capturedFrames.push(image);
+        setFrames((prev) => [...prev, image]);
+        captureCount++;
+      }
+    }, 500);
+  };
+
+  const stopStreaming = () => {
+    if (streamInterval.current) {
+      clearInterval(streamInterval.current);
+      setIsStreaming(false);
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (streamInterval.current) {
+        clearInterval(streamInterval.current);
+      }
+    };
+  }, []);
+
+  const getStressLevelColor = (level) => {
+    const colors = {
+      Low: "text-emerald-600",
+      Moderate: "text-amber-600",
+      High: "text-rose-600",
+      Severe: "text-red-700",
+    };
+    return colors[level] || "text-gray-500";
+  };
+
+  const getStressLevelBg = (level) => {
+    const colors = {
+      Low: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      Moderate: "bg-amber-50 text-amber-700 border-amber-200",
+      High: "bg-rose-50 text-rose-700 border-rose-200",
+      Severe: "bg-red-50 text-red-800 border-red-200",
+    };
+    return colors[level] || "bg-gray-50 text-gray-700 border-gray-200";
+  };
+
+  const getStressLevelIcon = (level) => {
+    const icons = {
+      Low: "😊",
+      Moderate: "😐",
+      High: "😰",
+      Severe: "😫",
+    };
+    return icons[level] || "❓";
+  };
+
+  const getPriorityColor = (priority) => {
+    const colors = {
+      high: "border-l-4 border-rose-500 bg-rose-50/50",
+      medium: "border-l-4 border-amber-500 bg-amber-50/50",
+      low: "border-l-4 border-indigo-500 bg-indigo-50/50",
+    };
+    return colors[priority] || "border-l-4 border-gray-300";
+  };
+
+  const getScoreColor = (score) => {
+    if (score < 25) return "text-emerald-600";
+    if (score < 45) return "text-amber-600";
+    if (score < 65) return "text-rose-600";
+    return "text-red-700";
+  };
+
+  const getScoreRingColor = (score) => {
+    if (score < 25) return "stroke-emerald-500";
+    if (score < 45) return "stroke-amber-500";
+    if (score < 65) return "stroke-rose-500";
+    return "stroke-red-700";
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 py-8 px-4">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+                Stress & Emotion Analysis
+              </h1>
+              <p className="mt-1 text-slate-500">
+                Real-time facial expression analysis powered by AI
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full mr-1.5"></span>
+                Live
+              </span>
+              <button
+                onClick={() => navigate("/")}
+                className="text-sm text-slate-500 hover:text-slate-700 transition-colors"
+              >
+                ← Back to Dashboard
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          {/* Camera Section - 3 columns */}
+          <div className="lg:col-span-3">
+            <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 overflow-hidden">
+              <div className="p-5 border-b border-slate-200/60">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center">
+                      <span className="text-sm">📷</span>
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        Camera Feed
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Position your face in the frame
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {isStreaming && (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="w-1.5 h-1.5 bg-rose-500 rounded-full mr-1.5 animate-pulse"></span>
+                        Recording
+                      </span>
+                    )}
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
+                        faceDetected
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-slate-50 text-slate-500 border-slate-200"
+                      }`}
+                    >
+                      {faceDetected ? "✓ Face Detected" : "Detecting..."}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative bg-slate-900">
+                <Webcam
+                  ref={webcamRef}
+                  audio={false}
+                  screenshotFormat="image/jpeg"
+                  videoConstraints={{
+                    width: 640,
+                    height: 480,
+                    facingMode: "user",
+                  }}
+                  className="w-full h-auto"
+                />
+
+                {!faceDetected && !loading && !result && (
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="relative">
+                      <div className="w-40 h-40 border-2 border-white/20 rounded-full animate-pulse"></div>
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="text-white/40 text-sm font-medium">
+                          Face Detection
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {stressLevel && (
+                  <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2">
+                    <div
+                      className={`px-4 py-2 rounded-full text-sm font-semibold shadow-lg backdrop-blur-sm flex items-center gap-2 border ${
+                        stressLevel === "Low"
+                          ? "bg-emerald-500/90 text-white border-emerald-400"
+                          : stressLevel === "Moderate"
+                            ? "bg-amber-500/90 text-white border-amber-400"
+                            : stressLevel === "High"
+                              ? "bg-rose-500/90 text-white border-rose-400"
+                              : "bg-red-700/90 text-white border-red-600"
+                      }`}
+                    >
+                      <span>{getStressLevelIcon(stressLevel)}</span>
+                      Stress: {stressLevel}
+                    </div>
+                  </div>
+                )}
+
+                {loading && (
+                  <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center">
+                    <div className="text-center">
+                      <div className="relative">
+                        <div className="w-14 h-14 border-4 border-white/20 border-t-white rounded-full animate-spin"></div>
+                      </div>
+                      <p className="mt-3 text-white/90 text-sm font-medium">
+                        {isStreaming ? "Analyzing stream..." : "Processing..."}
+                      </p>
+                      <p className="text-white/50 text-xs mt-1">
+                        {isStreaming ? "Capturing frames" : "Please wait"}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Controls */}
+              <div className="p-4 bg-slate-50/50 border-t border-slate-200/60">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={handleSingleCapture}
+                    disabled={loading || isStreaming}
+                    className="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-medium rounded-lg transition-all duration-200 shadow-sm hover:shadow flex items-center justify-center gap-2"
+                  >
+                    {loading && !isStreaming ? (
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    ) : (
+                      <span>📸</span>
+                    )}
+                    {loading && !isStreaming
+                      ? "Analyzing..."
+                      : "Capture & Analyze"}
+                  </button>
+
+                  <button
+                    onClick={startStreaming}
+                    disabled={loading || isStreaming}
+                    className="flex-1 px-4 py-2.5 bg-slate-700 hover:bg-slate-800 disabled:bg-slate-500 text-white text-sm font-medium rounded-lg transition-all duration-200 shadow-sm hover:shadow flex items-center justify-center gap-2"
+                  >
+                    {isStreaming ? (
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    ) : (
+                      <span>▶</span>
+                    )}
+                    {isStreaming ? "Analyzing..." : "Start Stream"}
+                  </button>
+
+                  {isStreaming && (
+                    <button
+                      onClick={stopStreaming}
+                      className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium rounded-lg transition-all duration-200 shadow-sm hover:shadow flex items-center justify-center gap-2"
+                    >
+                      <span>■</span> Stop
+                    </button>
+                  )}
+                </div>
+
+                {error && (
+                  <div className="mt-3 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 rounded-lg text-sm flex items-start gap-2">
+                    <span className="text-rose-400">⚠️</span>
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                {frames.length > 0 && (
+                  <div className="mt-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-medium text-slate-600">
+                        Captured Frames ({frames.length})
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {isStreaming ? "Recording..." : "Complete"}
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {frames.slice(-5).map((frame, index) => (
+                        <img
+                          key={index}
+                          src={frame}
+                          alt={`Frame ${index + 1}`}
+                          className="w-16 h-12 object-cover rounded-md border border-slate-200 hover:border-indigo-400 transition-colors"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Results Section - 2 columns */}
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 h-full min-h-[500px]">
+              {showResults && result ? (
+                <div className="p-5 space-y-4 max-h-[600px] overflow-y-auto custom-scrollbar">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-lg bg-indigo-100 flex items-center justify-center text-xs">
+                        📊
+                      </span>
+                      Analysis Results
+                    </h3>
+                    <span className="text-xs text-slate-400">
+                      {new Date().toLocaleTimeString()}
+                    </span>
+                  </div>
+
+                  {/* Stress Score */}
+                  <div className="bg-gradient-to-br from-slate-50 to-slate-100/50 rounded-xl p-5 text-center border border-slate-200/60">
+                    <div className="relative inline-block">
+                      <svg className="w-28 h-28 transform -rotate-90">
+                        <circle
+                          className="text-slate-200"
+                          strokeWidth="6"
+                          stroke="currentColor"
+                          fill="transparent"
+                          r="50"
+                          cx="56"
+                          cy="56"
+                        />
+                        <circle
+                          className={`${getScoreRingColor(result.stress_score)} transition-all duration-1000`}
+                          strokeWidth="6"
+                          strokeDasharray={2 * Math.PI * 50}
+                          strokeDashoffset={
+                            2 * Math.PI * 50 * (1 - result.stress_score / 100)
+                          }
+                          strokeLinecap="round"
+                          stroke="currentColor"
+                          fill="transparent"
+                          r="50"
+                          cx="56"
+                          cy="56"
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        <span
+                          className={`text-2xl font-bold ${getScoreColor(result.stress_score)}`}
+                        >
+                          {result.stress_score}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          Stress Score
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${getStressLevelBg(result.stress_level)}`}
+                      >
+                        {getStressLevelIcon(result.stress_level)}
+                        {result.stress_level}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Emotion Analysis */}
+                  {result.emotions && (
+                    <div className="bg-slate-50/50 rounded-xl p-4 border border-slate-200/60">
+                      <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span>🎭</span> Emotion Analysis
+                      </h4>
+
+                      <div className="text-center mb-3">
+                        <div
+                          className="text-4xl mb-1"
+                          style={{
+                            color: result.emotions.dominant_color || "#94A3B8",
+                          }}
+                        >
+                          {result.emotions.dominant_icon || "❓"}
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900">
+                          {result.emotions.dominant?.charAt(0).toUpperCase() +
+                            result.emotions.dominant?.slice(1) || "Neutral"}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Confidence:{" "}
+                          {(result.emotions.confidence * 100).toFixed(1)}%
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        {result.emotions.all &&
+                          Object.entries(result.emotions.all)
+                            .filter(
+                              ([key]) =>
+                                !["dominant", "dominant_confidence"].includes(
+                                  key,
+                                ),
+                            )
+                            .sort((a, b) => b[1] - a[1])
+                            .slice(0, 4)
+                            .map(([emotion, score]) => (
+                              <div
+                                key={emotion}
+                                className="flex items-center justify-between"
+                              >
+                                <span className="text-xs text-slate-600 capitalize">
+                                  {emotion}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full transition-all duration-1000"
+                                      style={{
+                                        width: `${score * 100}%`,
+                                        backgroundColor:
+                                          result.emotions.dominant_color ||
+                                          "#94A3B8",
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="text-[10px] font-medium text-slate-600 w-8 text-right">
+                                    {(score * 100).toFixed(0)}%
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Metric Scores */}
+                  {result.metric_scores && (
+                    <div className="bg-slate-50/50 rounded-xl p-4 border border-slate-200/60">
+                      <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span>📊</span> Stress Metrics
+                      </h4>
+                      <div className="space-y-2">
+                        {Object.entries(result.metric_scores)
+                          .slice(0, 4)
+                          .map(([key, value]) => (
+                            <div
+                              key={key}
+                              className="flex items-center justify-between"
+                            >
+                              <span className="text-xs text-slate-600 capitalize">
+                                {key.replace(/_/g, " ")}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-1000 ${
+                                      value < 0.3
+                                        ? "bg-emerald-500"
+                                        : value < 0.6
+                                          ? "bg-amber-500"
+                                          : "bg-rose-500"
+                                    }`}
+                                    style={{ width: `${value * 100}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-medium text-slate-600 w-8 text-right">
+                                  {Math.round(value * 100)}%
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Quick Actions */}
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      onClick={handleSingleCapture}
+                      className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <span>🔄</span> New Analysis
+                    </button>
+                    <button
+                      onClick={() => navigate("/")}
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <span>📊</span> Dashboard
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-center p-8">
+                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-100 to-indigo-50 flex items-center justify-center mb-4">
+                    <span className="text-3xl">📸</span>
+                  </div>
+                  <h3 className="text-base font-semibold text-slate-700">
+                    Ready for Analysis
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500 max-w-xs">
+                    Capture an image or start streaming to analyze stress and
+                    emotions
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2 justify-center">
+                    <span className="px-2.5 py-1 bg-slate-100 rounded-full text-[10px] text-slate-600">
+                      Face Detection
+                    </span>
+                    <span className="px-2.5 py-1 bg-slate-100 rounded-full text-[10px] text-slate-600">
+                      Emotion AI
+                    </span>
+                    <span className="px-2.5 py-1 bg-slate-100 rounded-full text-[10px] text-slate-600">
+                      Real-time
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="mt-6 text-center">
+          <p className="text-xs text-slate-400">
+            Your privacy is important. All analysis is processed in real-time
+            and not stored.
+          </p>
+        </div>
+      </div>
+
+      <style jsx>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: #cbd5e1;
+          border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: #94a3b8;
+        }
+      `}</style>
+    </div>
+  );
+};
+
+export default CameraAssessment;
