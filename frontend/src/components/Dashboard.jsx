@@ -8,6 +8,7 @@ const Dashboard = () => {
   const [recentAssessments, setRecentAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reportPeriod, setReportPeriod] = useState("daily");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -21,7 +22,7 @@ const Dashboard = () => {
 
       const [statsResponse, recentResponse] = await Promise.all([
         getStats(),
-        getRecentAssessments(5),
+        getRecentAssessments(50),
       ]);
 
       if (statsResponse.success) {
@@ -148,54 +149,54 @@ const Dashboard = () => {
       ) : (
         <>
           {/* Stats Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div className="bg-white rounded-2xl shadow-sm p-6 border border-gray-100 hover:shadow-md transition-shadow duration-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="bg-white rounded-2xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow duration-200">
               <div className="flex items-center">
-                <div className="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center text-2xl">
+                <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-xl">
                   📋
                 </div>
-                <div className="ml-4">
-                  <p className="text-sm text-gray-500 font-medium">
+                <div className="ml-3">
+                  <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">
                     Total Assessments
                   </p>
-                  <p className="text-2xl font-bold text-gray-900">
+                  <p className="text-xl font-black text-gray-900 mt-0.5">
                     {stats?.total_assessments || 0}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm p-6 border border-gray-100 hover:shadow-md transition-shadow duration-200">
+            <div className="bg-white rounded-2xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow duration-200">
               <div className="flex items-center">
-                <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center text-2xl">
+                <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-xl">
                   📊
                 </div>
-                <div className="ml-4">
-                  <p className="text-sm text-gray-500 font-medium">
+                <div className="ml-3">
+                  <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">
                     Average Score
                   </p>
-                  <p className="text-2xl font-bold text-gray-900">
+                  <p className="text-xl font-black text-gray-900 mt-0.5">
                     {stats?.average_score || "N/A"}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm p-6 border border-gray-100 hover:shadow-md transition-shadow duration-200">
+            <div className="bg-white rounded-2xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow duration-200">
               <div className="flex items-center">
-                <div className="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center text-2xl">
+                <div className="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center text-xl">
                   🎯
                 </div>
-                <div className="ml-4">
-                  <p className="text-sm text-gray-500 font-medium">
+                <div className="ml-3">
+                  <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">
                     Current Level
                   </p>
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-lg">
                       {getStressLevelIcon(stats?.current_stress_level)}
                     </span>
                     <p
-                      className={`text-2xl font-bold ${getStressLevelColor(stats?.current_stress_level)}`}
+                      className={`text-xl font-black ${getStressLevelColor(stats?.current_stress_level)}`}
                     >
                       {stats?.current_stress_level || "N/A"}
                     </p>
@@ -204,30 +205,172 @@ const Dashboard = () => {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-sm p-6 border border-gray-100 hover:shadow-md transition-shadow duration-200">
+            <div className="bg-white rounded-2xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow duration-200">
               <div className="flex items-center">
-                <div className="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center text-2xl">
+                <div className="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center text-xl">
                   📈
                 </div>
-                <div className="ml-4">
-                  <p className="text-sm text-gray-500 font-medium">Trend</p>
+                <div className="ml-3">
+                  <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">Trend</p>
                   <p
-                    className={`text-2xl font-bold ${getTrendColor(stats?.trend?.trend)}`}
+                    className={`text-xl font-black mt-0.5 ${getTrendColor(stats?.trend?.trend)}`}
                   >
                     {stats?.trend ? (
                       <>
-                        <span className="mr-1">
+                        <span className="mr-0.5">
                           {getTrendIcon(stats.trend.trend)}
                         </span>
                         {stats.trend.trend.charAt(0).toUpperCase() +
                           stats.trend.trend.slice(1)}
                       </>
                     ) : (
-                      "Insufficient data"
+                      "No Data"
                     )}
                   </p>
                 </div>
               </div>
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition-shadow duration-200">
+              <div className="flex items-center">
+                <div className="w-10 h-10 bg-rose-50 rounded-xl flex items-center justify-center text-xl">
+                  🚨
+                </div>
+                <div className="ml-3">
+                  <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">
+                    Total Stress Count
+                  </p>
+                  <p className="text-xl font-black text-rose-600 mt-0.5">
+                    {stats?.total_stress_count || 0}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Meter & Reports Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Stress Level Meter Card */}
+            <div className="bg-white rounded-3xl shadow-sm p-6 border border-gray-100 flex flex-col items-center justify-center">
+              <h2 className="text-base font-semibold text-gray-900 mb-4 self-start">
+                Stress Level Meter
+              </h2>
+              {(() => {
+                const score = stats?.latest_score || 0;
+                const angle = (score / 100) * 180 - 90;
+                let color = "#10B981"; // Emerald
+                let level = "Low";
+                if (score >= 65) { color = "#EF4444"; level = "Severe"; }
+                else if (score >= 45) { color = "#F43F5E"; level = "High"; }
+                else if (score >= 25) { color = "#F59E0B"; level = "Moderate"; }
+
+                return (
+                  <div className="flex flex-col items-center justify-center w-full">
+                    <div className="relative w-56 h-32 flex items-center justify-center overflow-hidden">
+                      <svg className="w-full h-full" viewBox="0 0 100 50">
+                        <path 
+                          d="M 10 50 A 40 40 0 0 1 90 50" 
+                          fill="none" 
+                          stroke="#F1F5F9" 
+                          strokeWidth="8" 
+                          strokeLinecap="round"
+                        />
+                        <path 
+                          d="M 10 50 A 40 40 0 0 1 90 50" 
+                          fill="none" 
+                          stroke={color} 
+                          strokeWidth="8" 
+                          strokeDasharray="125"
+                          strokeDashoffset={125 - (125 * (score / 100))}
+                          strokeLinecap="round"
+                          className="transition-all duration-1000 ease-out"
+                        />
+                      </svg>
+                      {/* Pointer needle */}
+                      <div 
+                        className="absolute bottom-0 w-1.5 h-16 bg-slate-800 origin-bottom rounded-full transition-transform duration-1000 ease-out"
+                        style={{ transform: `rotate(${angle}deg)`, bottom: "4px" }}
+                      />
+                      {/* Center hub */}
+                      <div className="absolute bottom-0 w-4.5 h-4.5 bg-slate-800 rounded-full border border-white" style={{ bottom: "2px" }} />
+                    </div>
+                    <div className="mt-4 text-center">
+                      <span className="text-3xl font-black text-gray-800">{score}</span>
+                      <span className="text-sm text-gray-500 ml-1">/ 100</span>
+                      <div className="text-sm font-bold uppercase tracking-wider mt-1 px-3 py-1 rounded-full inline-block" style={{ backgroundColor: `${color}15`, color }}>
+                        {level} Stress
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Daily/Weekly/Monthly Reports Card */}
+            <div className="lg:col-span-2 bg-white rounded-3xl shadow-sm p-6 border border-gray-100">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-semibold text-gray-900">
+                  Stress Reports
+                </h2>
+                <div className="flex bg-slate-100 rounded-xl p-1 gap-1">
+                  {["daily", "weekly", "monthly"].map((reportTab) => (
+                    <button
+                      key={reportTab}
+                      onClick={() => setReportPeriod(reportTab)}
+                      className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-200 ${
+                        reportPeriod === reportTab
+                          ? "bg-white text-indigo-600 shadow-sm"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {reportTab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Render Selected Report Tab */}
+              {stats?.reports?.[reportPeriod] ? (
+                <div className="space-y-4">
+                  <div className="h-44 flex items-end justify-between gap-2 pt-4 px-2 border-b border-slate-100">
+                    {stats.reports[reportPeriod].map((dataPoint, idx) => {
+                      const percentage = dataPoint.average;
+                      let barColor = "bg-emerald-500";
+                      if (percentage >= 65) barColor = "bg-rose-500";
+                      else if (percentage >= 45) barColor = "bg-pink-500";
+                      else if (percentage >= 25) barColor = "bg-amber-500";
+                      
+                      return (
+                        <div key={idx} className="flex-1 flex flex-col items-center group relative h-full justify-end">
+                          {/* Tooltip */}
+                          <div className="absolute bottom-full mb-2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-10 text-center whitespace-nowrap shadow">
+                            <span className="font-bold">{percentage}%</span> Average
+                            <div className="text-[9px] text-slate-300">({dataPoint.count} assessments)</div>
+                          </div>
+                          
+                          {/* Bar */}
+                          <div 
+                            className={`w-full max-w-[32px] rounded-t-lg transition-all duration-700 ${barColor}`} 
+                            style={{ height: `${Math.max(8, percentage)}%` }}
+                          />
+                          
+                          {/* Label */}
+                          <span className="text-[10px] text-slate-500 font-semibold mt-2 text-center w-full truncate">
+                            {dataPoint.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-400 text-center font-medium">
+                    Hover over bars to view average stress scores and assessment counts
+                  </p>
+                </div>
+              ) : (
+                <div className="h-44 flex items-center justify-center text-slate-400 text-sm">
+                  No report data available for this period.
+                </div>
+              )}
             </div>
           </div>
 
@@ -267,7 +410,7 @@ const Dashboard = () => {
               </p>
             ) : (
               <div className="space-y-3">
-                {recentAssessments.map((assessment, index) => (
+                {recentAssessments.slice(0, 5).map((assessment, index) => (
                   <div
                     key={assessment.id || index}
                     className="flex items-center justify-between py-4 px-5 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors group"

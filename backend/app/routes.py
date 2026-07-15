@@ -243,6 +243,67 @@ def get_statistics():
         stress_levels = {}
         for a in assessments:
             stress_levels[a.stress_level] = stress_levels.get(a.stress_level, 0) + 1
+            
+        # Calculate total stress count and emotion frequencies
+        emotion_counts = {}
+        total_stress_count = 0
+        for a in assessments:
+            if a.stress_level in ['High', 'Severe']:
+                total_stress_count += 1
+            if a.stress_factors:
+                try:
+                    factors = json.loads(a.stress_factors)
+                    emotion = factors.get('dominant_emotion') or factors.get('emotion')
+                    if emotion:
+                        if emotion == 'surprised':
+                            emotion = 'surprise'
+                        emotion_counts[emotion] = emotion_counts.get(emotion, 0) + 1
+                except Exception:
+                    pass
+                    
+        # Daily / Weekly / Monthly Reports
+        from datetime import datetime, timedelta
+        import calendar
+        now = datetime.utcnow()
+        
+        # Daily averages (last 7 days)
+        daily_reports = []
+        for i in range(6, -1, -1):
+            day_start = (now - timedelta(days=i)).replace(hour=0, minute=0, second=0, microsecond=0)
+            day_end = day_start + timedelta(days=1)
+            day_assessments = [a.score for a in assessments if day_start <= a.created_at < day_end]
+            avg = round(sum(day_assessments) / len(day_assessments), 2) if day_assessments else 0.0
+            daily_reports.append({
+                'label': day_start.strftime('%a'),
+                'average': avg,
+                'count': len(day_assessments)
+            })
+            
+        # Weekly averages (last 4 weeks)
+        weekly_reports = []
+        for i in range(3, -1, -1):
+            week_start = (now - timedelta(weeks=i)).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=now.weekday())
+            week_end = week_start + timedelta(weeks=1)
+            week_assessments = [a.score for a in assessments if week_start <= a.created_at < week_end]
+            avg = round(sum(week_assessments) / len(week_assessments), 2) if week_assessments else 0.0
+            weekly_reports.append({
+                'label': f"Week -{i}" if i > 0 else "This Week",
+                'average': avg,
+                'count': len(week_assessments)
+            })
+            
+        # Monthly averages (last 6 months)
+        monthly_reports = []
+        for i in range(5, -1, -1):
+            month_num = (now.month - i - 1) % 12 + 1
+            year = now.year - 1 if now.month - i <= 0 else now.year
+            month_assessments = [a.score for a in assessments if a.created_at.month == month_num and a.created_at.year == year]
+            avg = round(sum(month_assessments) / len(month_assessments), 2) if month_assessments else 0.0
+            monthly_reports.append({
+                'label': calendar.month_abbr[month_num],
+                'average': avg,
+                'count': len(month_assessments)
+            })
         
         latest = assessments[0]
         
@@ -253,7 +314,14 @@ def get_statistics():
                 'average_score': round(avg_score, 2),
                 'current_stress_level': latest.stress_level,
                 'latest_score': latest.score,
-                'stress_level_distribution': stress_levels
+                'stress_level_distribution': stress_levels,
+                'total_stress_count': total_stress_count,
+                'emotion_frequencies': emotion_counts,
+                'reports': {
+                    'daily': daily_reports,
+                    'weekly': weekly_reports,
+                    'monthly': monthly_reports
+                }
             }
         }), 200
         
@@ -275,7 +343,7 @@ def get_recent_assessments():
         return jsonify({
             'success': True,
             'data': {
-                'assessments': [assessment.to_summary() for assessment in assessments]
+                'assessments': [assessment.to_dict() for assessment in assessments]
             }
         }), 200
         
@@ -368,7 +436,8 @@ def detect_stress_camera():
                 'insights': emotion_insights,
                 'emotional_recommendations': [
                     {'title': 'Based on your emotion', 'description': result['recommendation']}
-                ]
+                ],
+                'all_details': result.get('all_emotion_details', [])
             },
             'expression_analysis': {
                 'stress_indicators': [
@@ -444,6 +513,23 @@ def detect_stress_stream():
         # Get most common emotion
         emotions = [r['emotion'] for r in all_results]
         most_common_emotion = Counter(emotions).most_common(1)[0][0]
+
+        # Aggregate all_emotions
+        all_emotions_sums = {e: 0.0 for e in emotion_model.emotions}
+        valid_frames_count = 0
+        for r in all_results:
+            if 'all_emotions' in r and r['all_emotions']:
+                for e, prob in r['all_emotions'].items():
+                    all_emotions_sums[e] = all_emotions_sums.get(e, 0.0) + prob
+                valid_frames_count += 1
+                
+        avg_all_emotions = {}
+        if valid_frames_count > 0:
+            for e, val in all_emotions_sums.items():
+                avg_all_emotions[e] = round(val / valid_frames_count, 3)
+        else:
+            avg_all_emotions = {e: 0.0 for e in emotion_model.emotions}
+            avg_all_emotions[most_common_emotion] = 1.0
         
         # Get stress status
         stressed_emotions = ["angry", "fear", "sad"]
@@ -494,7 +580,7 @@ def detect_stress_stream():
                 'recommendation': recommendation,
                 'processed_frames': processed_frames,
                 'emotions': {
-                    'all': {},
+                    'all': avg_all_emotions,
                     'dominant': most_common_emotion,
                     'dominant_icon': emotion_icon,
                     'dominant_color': emotion_color,
@@ -503,7 +589,8 @@ def detect_stress_stream():
                     'insights': emotion_insights,
                     'emotional_recommendations': [
                         {'title': 'Based on your emotion', 'description': recommendation}
-                    ]
+                    ],
+                    'all_details': emotion_model.get_all_emotion_details(avg_all_emotions)
                 }
             }
         }), 200

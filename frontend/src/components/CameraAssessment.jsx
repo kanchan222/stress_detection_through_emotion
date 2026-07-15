@@ -18,8 +18,110 @@ const CameraAssessment = () => {
   const [frames, setFrames] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const [expandedEmotion, setExpandedEmotion] = useState(null);
   const streamInterval = useRef(null);
   const startTime = useRef(null);
+
+  const [currentTime, setCurrentTime] = useState(new Date());
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+
+  // Update current time every second
+  useEffect(() => {
+    const clockTimer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(clockTimer);
+  }, []);
+
+  // Update session duration every second
+  useEffect(() => {
+    const sessionTimer = setInterval(() => {
+      setSessionSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(sessionTimer);
+  }, []);
+
+  const formatDuration = (totalSeconds) => {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  };
+
+  const getEmotionDetailsFallback = (emotionsData) => {
+    if (!emotionsData) return [];
+    if (emotionsData.all_details && emotionsData.all_details.length > 0) {
+      return emotionsData.all_details;
+    }
+    
+    const all = emotionsData.all || {};
+    const emotion_scores = {
+      angry: 80,
+      fear: 75,
+      sad: 65,
+      disgust: 55,
+      surprise: 40,
+      neutral: 25,
+      happy: 10
+    };
+    const emotion_icons = {
+      happy: '😊',
+      sad: '😢',
+      angry: '😠',
+      surprise: '😮',
+      fear: '😨',
+      disgust: '🤢',
+      neutral: '😐'
+    };
+    const emotion_colors = {
+      happy: '#4CAF50',
+      sad: '#2196F3',
+      angry: '#F44336',
+      surprise: '#FF9800',
+      fear: '#9C27B0',
+      disgust: '#795548',
+      neutral: '#9E9E9E'
+    };
+    const emotion_descriptions = {
+      happy: 'You appear to be in a positive, relaxed emotional state.',
+      sad: 'Sadness or low mood detected. You might be feeling down or reflective.',
+      angry: 'Anger or frustration detected.',
+      surprise: 'Surprise or sudden stimulation detected.',
+      fear: 'Fear or anxiety detected.',
+      disgust: 'Disgust or discomfort detected.',
+      neutral: 'Neutral emotional state detected. This indicates a calm, balanced state.'
+    };
+    const emotion_recommendations = {
+      happy: 'Maintain your healthy routine. Continue practicing good habits!',
+      sad: 'Talk to friends, listen to music, and take a short walk. Consider journaling your feelings.',
+      fear: 'Practice deep breathing and relaxation exercises. Try the 4-7-8 breathing technique.',
+      angry: 'Take a break and perform breathing exercises. Count to 10 before reacting.',
+      disgust: 'Take a moment to reflect. Step away from the situation if needed.',
+      surprise: 'Take a moment to process. Practice grounding techniques if overwhelmed.',
+      neutral: 'Continue maintaining your balanced state. Practice mindfulness to stay centered.'
+    };
+
+    return Object.keys(emotion_icons).map(emotion => {
+      const prob = all[emotion] !== undefined ? all[emotion] : (emotion === emotionsData.dominant ? emotionsData.confidence : 0.05);
+      const stressScore = emotion_scores[emotion] || 30;
+      let stressLevel = 'Low';
+      if (stressScore >= 65) stressLevel = 'Severe';
+      else if (stressScore >= 45) stressLevel = 'High';
+      else if (stressScore >= 25) stressLevel = 'Moderate';
+
+      return {
+        name: emotion,
+        label: emotion.charAt(0).toUpperCase() + emotion.slice(1),
+        probability: prob,
+        probability_percent: prob * 100,
+        stress_score: stressScore,
+        stress_level: stressLevel,
+        icon: emotion_icons[emotion],
+        color: emotion_colors[emotion],
+        description: emotion_descriptions[emotion],
+        recommendation: emotion_recommendations[emotion]
+      };
+    }).sort((a, b) => b.probability - a.probability);
+  };
 
   const captureFrame = async () => {
     if (webcamRef.current) {
@@ -243,7 +345,43 @@ const CameraAssessment = () => {
                 </div>
               </div>
 
-              <div className="relative bg-slate-900">
+              <div className="relative bg-slate-900 overflow-hidden">
+                {/* HUD Overlay for Live Stats */}
+                <div className="absolute top-4 left-4 right-4 z-10 flex flex-wrap gap-2 items-center justify-between pointer-events-none">
+                  {/* Left stats: Time & Duration */}
+                  <div className="flex gap-2">
+                    <div className="bg-slate-900/85 backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-lg text-white text-[11px] font-mono flex items-center gap-1.5 shadow-lg">
+                      <span className="text-indigo-400">🕒</span>
+                      {currentTime.toLocaleTimeString()}
+                    </div>
+                    <div className="bg-slate-900/85 backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-lg text-white text-[11px] font-mono flex items-center gap-1.5 shadow-lg">
+                      <span className="text-emerald-400">⏱️</span>
+                      Duration: {formatDuration(sessionSeconds)}
+                    </div>
+                  </div>
+                  
+                  {/* Right stats: Overall Stress Status */}
+                  <div className="bg-slate-900/85 backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-lg text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-lg">
+                    <span>Stress Status:</span>
+                    <span className={`inline-flex items-center gap-1.5 ${
+                      result?.stress_status === "STRESSED"
+                        ? "text-rose-400 font-bold"
+                        : result?.stress_status === "NOT STRESSED"
+                          ? "text-emerald-400 font-bold"
+                          : "text-slate-400"
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${
+                        result?.stress_status === "STRESSED"
+                          ? "bg-rose-500 animate-pulse"
+                          : result?.stress_status === "NOT STRESSED"
+                            ? "bg-emerald-500"
+                            : "bg-slate-400"
+                      }`} />
+                      {result?.stress_status || "INITIALIZING"}
+                    </span>
+                  </div>
+                </div>
+
                 <Webcam
                   ref={webcamRef}
                   audio={false}
@@ -448,11 +586,12 @@ const CameraAssessment = () => {
                   {/* Emotion Analysis */}
                   {result.emotions && (
                     <div className="bg-slate-50/50 rounded-xl p-4 border border-slate-200/60">
-                      <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-2">
-                        <span>🎭</span> Emotion Analysis
+                      <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <span>🎭</span> 7 Emotions & Stress Breakdown
                       </h4>
 
-                      <div className="text-center mb-3">
+                      <div className="text-center mb-5 bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
+                        <span className="text-xs text-slate-400 font-medium block uppercase tracking-wider mb-1">Dominant State</span>
                         <div
                           className="text-4xl mb-1"
                           style={{
@@ -461,53 +600,82 @@ const CameraAssessment = () => {
                         >
                           {result.emotions.dominant_icon || "❓"}
                         </div>
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="text-base font-bold text-slate-900">
                           {result.emotions.dominant?.charAt(0).toUpperCase() +
                             result.emotions.dominant?.slice(1) || "Neutral"}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 font-medium mt-0.5">
                           Confidence:{" "}
                           {(result.emotions.confidence * 100).toFixed(1)}%
                         </p>
                       </div>
 
-                      <div className="space-y-1.5">
-                        {result.emotions.all &&
-                          Object.entries(result.emotions.all)
-                            .filter(
-                              ([key]) =>
-                                !["dominant", "dominant_confidence"].includes(
-                                  key,
-                                ),
-                            )
-                            .sort((a, b) => b[1] - a[1])
-                            .slice(0, 4)
-                            .map(([emotion, score]) => (
-                              <div
-                                key={emotion}
-                                className="flex items-center justify-between"
+                      <div className="space-y-3">
+                        {getEmotionDetailsFallback(result.emotions).map((emotionData) => {
+                          const isExpanded = expandedEmotion === emotionData.name;
+                          return (
+                            <div 
+                              key={emotionData.name} 
+                              className={`bg-white rounded-lg border transition-all duration-200 ${
+                                isExpanded ? 'border-indigo-400 ring-2 ring-indigo-50 shadow-md' : 'border-slate-100 hover:border-slate-200 shadow-sm'
+                              }`}
+                            >
+                              {/* Main Emotion Row */}
+                              <div 
+                                onClick={() => setExpandedEmotion(isExpanded ? null : emotionData.name)}
+                                className="p-3 flex items-center justify-between cursor-pointer select-none"
                               >
-                                <span className="text-xs text-slate-600 capitalize">
-                                  {emotion}
-                                </span>
-                                <div className="flex items-center gap-2">
-                                  <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                    <div
-                                      className="h-full rounded-full transition-all duration-1000"
-                                      style={{
-                                        width: `${score * 100}%`,
-                                        backgroundColor:
-                                          result.emotions.dominant_color ||
-                                          "#94A3B8",
-                                      }}
-                                    />
+                                <div className="flex items-center gap-2.5">
+                                  <div 
+                                    className="w-8 h-8 rounded-full flex items-center justify-center text-lg"
+                                    style={{ backgroundColor: `${emotionData.color}15`, color: emotionData.color }}
+                                  >
+                                    {emotionData.icon}
                                   </div>
-                                  <span className="text-[10px] font-medium text-slate-600 w-8 text-right">
-                                    {(score * 100).toFixed(0)}%
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-semibold text-slate-900">{emotionData.label}</span>
+                                      <span className="text-[10px] font-medium text-slate-500">
+                                        ({(emotionData.probability * 100).toFixed(0)}%)
+                                      </span>
+                                    </div>
+                                    <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+                                      <div
+                                        className="h-full rounded-full transition-all duration-500"
+                                        style={{
+                                          width: `${emotionData.probability * 100}%`,
+                                          backgroundColor: emotionData.color,
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <span className="text-slate-400 text-[10px]">
+                                    {isExpanded ? "▲" : "▼"}
                                   </span>
                                 </div>
                               </div>
-                            ))}
+
+                              {/* Expanded Details */}
+                              {isExpanded && (
+                                <div className="px-3 pb-3 pt-2 border-t border-slate-50 bg-slate-50/30 rounded-b-lg space-y-2">
+                                  <div>
+                                    <p className="text-[11px] font-semibold text-slate-700">Emotion Detail:</p>
+                                    <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">{emotionData.description}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
+                                      <span>💡</span> Recommended Action:
+                                    </p>
+                                    <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5 font-medium">{emotionData.recommendation}</p>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

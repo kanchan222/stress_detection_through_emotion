@@ -128,7 +128,7 @@ class EmotionModel:
                 'features': features,
                 'eyes_detected': len(eyes),
                 'smile_detected': len(smiles) > 0,
-                'all_emotions': self._get_all_emotions()
+                'all_emotions': self._calculate_all_emotions(features, emotion)
             }
             
             return True, result
@@ -291,18 +291,108 @@ class EmotionModel:
         }
         return recommendations.get(emotion, "Take adequate rest and stay hydrated. Practice mindfulness.")
     
-    def _get_all_emotions(self) -> Dict[str, float]:
-        """Return all emotion probabilities (simplified version)"""
-        # This is a simplified version - in production, you'd use actual model predictions
-        return {
-            'angry': 0.05,
-            'disgust': 0.03,
-            'fear': 0.08,
-            'happy': 0.02,
-            'neutral': 0.75,
-            'sad': 0.05,
-            'surprise': 0.02
+    def _calculate_all_emotions(self, features: Dict[str, Any], dominant_emotion: str) -> Dict[str, float]:
+        """Calculate dynamic probabilities for all emotions based on facial features"""
+        eye_openness = features.get('eye_openness', 0.5)
+        mouth_openness = features.get('mouth_openness', 0.3)
+        eyebrow_position = features.get('eyebrow_position', 0.0)
+        smile_detected = features.get('smile_detected', False)
+        symmetry = features.get('face_symmetry', 0.9)
+        
+        scores = {}
+        
+        # 1. Happy
+        if smile_detected:
+            scores['happy'] = 0.6 + 0.4 * (1.0 - min(1.0, abs(eyebrow_position)))
+        else:
+            scores['happy'] = 0.05
+            
+        # 2. Surprise
+        surprise_val = (max(0.0, eyebrow_position) * 0.4 + 
+                        eye_openness * 0.3 + 
+                        mouth_openness * 0.3)
+        scores['surprise'] = surprise_val
+        
+        # 3. Fear
+        fear_val = (max(0.0, eyebrow_position) * 0.3 + 
+                    eye_openness * 0.3 + 
+                    mouth_openness * 0.2 + 
+                    (1.0 - symmetry) * 0.2)
+        scores['fear'] = fear_val
+        
+        # 4. Sad
+        sad_val = (max(0.0, -eyebrow_position) * 0.4 + 
+                   (1.0 - eye_openness) * 0.4 + 
+                   (0.2 if not smile_detected else 0.0))
+        scores['sad'] = sad_val
+        
+        # 5. Angry
+        angry_val = (max(0.0, -eyebrow_position) * 0.4 + 
+                     (1.0 - eye_openness) * 0.3 + 
+                     (1.0 - symmetry) * 0.3)
+        scores['angry'] = angry_val
+        
+        # 6. Disgust
+        disgust_val = ((1.0 - eye_openness) * 0.4 + 
+                       (1.0 - symmetry) * 0.4 + 
+                       (0.2 if not smile_detected else 0.0))
+        scores['disgust'] = disgust_val
+        
+        # 7. Neutral
+        neutral_val = (0.5 - abs(eyebrow_position)) * 0.3 + (0.5 - abs(eye_openness - 0.5)) * 0.4 + (0.5 - abs(mouth_openness - 0.3)) * 0.3
+        scores['neutral'] = max(0.1, neutral_val)
+        
+        # Boost dominant emotion
+        if dominant_emotion in scores:
+            scores[dominant_emotion] += 0.5
+            
+        for k in scores:
+            scores[k] = max(0.01, scores[k])
+            
+        total = sum(scores.values())
+        if total > 0:
+            for k in scores:
+                scores[k] = round(scores[k] / total, 3)
+                
+        return scores
+
+    def get_all_emotion_details(self, all_emotions: Dict[str, float]) -> list:
+        """Get detailed breakdown of all 7 emotions, including their individual stress levels and details"""
+        details = []
+        emotion_descriptions = {
+            'happy': 'You appear to be in a positive, relaxed emotional state.',
+            'sad': 'Sadness or low mood detected. You might be feeling down or reflective.',
+            'angry': 'Anger or frustration detected.',
+            'surprise': 'Surprise or sudden stimulation detected.',
+            'fear': 'Fear or anxiety detected.',
+            'disgust': 'Disgust or discomfort detected.',
+            'neutral': 'Neutral emotional state detected. This indicates a calm, balanced state.'
         }
+        
+        for emotion in self.emotions:
+            probability = all_emotions.get(emotion, 0.0)
+            
+            # Stress score and level for this emotion
+            stress_score = self._calculate_stress_score(emotion, probability)
+            stress_level = self._determine_stress_level(stress_score)
+            
+            details.append({
+                'name': emotion,
+                'label': emotion.capitalize(),
+                'probability': probability,
+                'probability_percent': round(probability * 100, 2),
+                'stress_score': stress_score,
+                'stress_level': stress_level,
+                'icon': self.get_emotion_icon(emotion),
+                'color': self.get_emotion_color(emotion),
+                'description': emotion_descriptions.get(emotion, ''),
+                'recommendation': self._get_recommendation('STRESSED' if emotion in ['angry', 'fear', 'sad'] else 'NOT STRESSED', emotion),
+                'insights': self.get_emotion_insights(emotion, 'STRESSED' if emotion in ['angry', 'fear', 'sad'] else 'NOT STRESSED')
+            })
+            
+        # Sort by probability descending
+        details.sort(key=lambda x: x['probability'], reverse=True)
+        return details
     
     def get_emotion_icon(self, emotion: str) -> str:
         """Get emoji icon for emotion"""
@@ -397,5 +487,6 @@ class EmotionModel:
             'face_bbox': result['face_bbox'],
             'eyes_detected': result.get('eyes_detected', 0),
             'smile_detected': result.get('smile_detected', False),
-            'all_emotions': result.get('all_emotions', {})
+            'all_emotions': result.get('all_emotions', {}),
+            'all_emotion_details': self.get_all_emotion_details(result.get('all_emotions', {}))
         }
