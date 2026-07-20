@@ -367,10 +367,16 @@ def detect_stress_camera():
         
         # Decode base64 image
         image_data = data['image']
+        if not isinstance(image_data, str) or not image_data.strip():
+            return jsonify({'success': False, 'error': 'Invalid image payload'}), 400
+
         if ',' in image_data:
             image_data = image_data.split(',')[1]
-        
-        img_bytes = base64.b64decode(image_data)
+
+        try:
+            img_bytes = base64.b64decode(image_data, validate=True)
+        except Exception:
+            return jsonify({'success': False, 'error': 'Invalid base64 image data'}), 400
         nparr = np.frombuffer(img_bytes, np.uint8)
         frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         
@@ -481,10 +487,24 @@ def detect_stress_stream():
         all_results = []
         
         for frame_data in frames_data[:10]:
+            if not isinstance(frame_data, str) or not frame_data.strip():
+                processed_frames.append({
+                    'success': False,
+                    'error': 'Invalid frame data'
+                })
+                continue
+
             if ',' in frame_data:
                 frame_data = frame_data.split(',')[1]
-            
-            img_bytes = base64.b64decode(frame_data)
+
+            try:
+                img_bytes = base64.b64decode(frame_data, validate=True)
+            except Exception:
+                processed_frames.append({
+                    'success': False,
+                    'error': 'Invalid base64 frame data'
+                })
+                continue
             nparr = np.frombuffer(img_bytes, np.uint8)
             frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
             

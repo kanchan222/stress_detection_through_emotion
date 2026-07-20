@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Webcam from "react-webcam";
 import {
@@ -19,6 +19,17 @@ const CameraAssessment = () => {
   const [isStreaming, setIsStreaming] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [expandedEmotion, setExpandedEmotion] = useState(null);
+  const initialCameraSupported =
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getUserMedia);
+  const [cameraReady, setCameraReady] = useState(initialCameraSupported);
+  const [cameraStatus, setCameraStatus] = useState(
+    initialCameraSupported
+      ? "Waiting for camera access"
+      : "Camera access is not supported in this browser",
+  );
+  const [cameraKey, setCameraKey] = useState(0);
+  const [cameraRequesting, setCameraRequesting] = useState(false);
   const streamInterval = useRef(null);
   const startTime = useRef(null);
 
@@ -44,7 +55,65 @@ const CameraAssessment = () => {
   const formatDuration = (totalSeconds) => {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  const requestCameraAccess = async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      setCameraReady(false);
+      setCameraStatus("Camera access is not supported in this browser");
+      setError(
+        "Your browser does not support camera access. Please try Chrome or Edge.",
+      );
+      return false;
+    }
+
+    const isSecureContext =
+      window.location.protocol === "https:" ||
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+
+    if (!isSecureContext) {
+      setCameraReady(false);
+      setCameraStatus("Camera must be used over localhost or HTTPS");
+      setError("Please open this app on localhost or HTTPS to use the camera.");
+      return false;
+    }
+
+    setCameraRequesting(true);
+    setError("");
+    setCameraStatus("Requesting camera access...");
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: 640,
+          height: 480,
+        },
+        audio: false,
+      });
+
+      stream.getTracks().forEach((track) => track.stop());
+      setCameraReady(true);
+      setCameraStatus("Camera ready");
+      setCameraKey((prev) => prev + 1);
+      return true;
+    } catch (err) {
+      setCameraReady(false);
+      setCameraStatus("Camera access denied");
+      const message =
+        err?.name === "NotAllowedError"
+          ? "Camera access was denied. Please allow camera access and try again."
+          : "Unable to start the camera. Please check your browser settings and try again.";
+      setError(message);
+      return false;
+    } finally {
+      setCameraRequesting(false);
+    }
   };
 
   const getEmotionDetailsFallback = (emotionsData) => {
@@ -52,7 +121,7 @@ const CameraAssessment = () => {
     if (emotionsData.all_details && emotionsData.all_details.length > 0) {
       return emotionsData.all_details;
     }
-    
+
     const all = emotionsData.all || {};
     const emotion_scores = {
       angry: 80,
@@ -61,73 +130,100 @@ const CameraAssessment = () => {
       disgust: 55,
       surprise: 40,
       neutral: 25,
-      happy: 10
+      happy: 10,
     };
     const emotion_icons = {
-      happy: '😊',
-      sad: '😢',
-      angry: '😠',
-      surprise: '😮',
-      fear: '😨',
-      disgust: '🤢',
-      neutral: '😐'
+      happy: "😊",
+      sad: "😢",
+      angry: "😠",
+      surprise: "😮",
+      fear: "😨",
+      disgust: "🤢",
+      neutral: "😐",
     };
     const emotion_colors = {
-      happy: '#4CAF50',
-      sad: '#2196F3',
-      angry: '#F44336',
-      surprise: '#FF9800',
-      fear: '#9C27B0',
-      disgust: '#795548',
-      neutral: '#9E9E9E'
+      happy: "#4CAF50",
+      sad: "#2196F3",
+      angry: "#F44336",
+      surprise: "#FF9800",
+      fear: "#9C27B0",
+      disgust: "#795548",
+      neutral: "#9E9E9E",
     };
     const emotion_descriptions = {
-      happy: 'You appear to be in a positive, relaxed emotional state.',
-      sad: 'Sadness or low mood detected. You might be feeling down or reflective.',
-      angry: 'Anger or frustration detected.',
-      surprise: 'Surprise or sudden stimulation detected.',
-      fear: 'Fear or anxiety detected.',
-      disgust: 'Disgust or discomfort detected.',
-      neutral: 'Neutral emotional state detected. This indicates a calm, balanced state.'
+      happy: "You appear to be in a positive, relaxed emotional state.",
+      sad: "Sadness or low mood detected. You might be feeling down or reflective.",
+      angry: "Anger or frustration detected.",
+      surprise: "Surprise or sudden stimulation detected.",
+      fear: "Fear or anxiety detected.",
+      disgust: "Disgust or discomfort detected.",
+      neutral:
+        "Neutral emotional state detected. This indicates a calm, balanced state.",
     };
     const emotion_recommendations = {
-      happy: 'Maintain your healthy routine. Continue practicing good habits!',
-      sad: 'Talk to friends, listen to music, and take a short walk. Consider journaling your feelings.',
-      fear: 'Practice deep breathing and relaxation exercises. Try the 4-7-8 breathing technique.',
-      angry: 'Take a break and perform breathing exercises. Count to 10 before reacting.',
-      disgust: 'Take a moment to reflect. Step away from the situation if needed.',
-      surprise: 'Take a moment to process. Practice grounding techniques if overwhelmed.',
-      neutral: 'Continue maintaining your balanced state. Practice mindfulness to stay centered.'
+      happy: "Maintain your healthy routine. Continue practicing good habits!",
+      sad: "Talk to friends, listen to music, and take a short walk. Consider journaling your feelings.",
+      fear: "Practice deep breathing and relaxation exercises. Try the 4-7-8 breathing technique.",
+      angry:
+        "Take a break and perform breathing exercises. Count to 10 before reacting.",
+      disgust:
+        "Take a moment to reflect. Step away from the situation if needed.",
+      surprise:
+        "Take a moment to process. Practice grounding techniques if overwhelmed.",
+      neutral:
+        "Continue maintaining your balanced state. Practice mindfulness to stay centered.",
     };
 
-    return Object.keys(emotion_icons).map(emotion => {
-      const prob = all[emotion] !== undefined ? all[emotion] : (emotion === emotionsData.dominant ? emotionsData.confidence : 0.05);
-      const stressScore = emotion_scores[emotion] || 30;
-      let stressLevel = 'Low';
-      if (stressScore >= 65) stressLevel = 'Severe';
-      else if (stressScore >= 45) stressLevel = 'High';
-      else if (stressScore >= 25) stressLevel = 'Moderate';
+    return Object.keys(emotion_icons)
+      .map((emotion) => {
+        const prob =
+          all[emotion] !== undefined
+            ? all[emotion]
+            : emotion === emotionsData.dominant
+              ? emotionsData.confidence
+              : 0.05;
+        const stressScore = emotion_scores[emotion] || 30;
+        let stressLevel = "Low";
+        if (stressScore >= 65) stressLevel = "Severe";
+        else if (stressScore >= 45) stressLevel = "High";
+        else if (stressScore >= 25) stressLevel = "Moderate";
 
-      return {
-        name: emotion,
-        label: emotion.charAt(0).toUpperCase() + emotion.slice(1),
-        probability: prob,
-        probability_percent: prob * 100,
-        stress_score: stressScore,
-        stress_level: stressLevel,
-        icon: emotion_icons[emotion],
-        color: emotion_colors[emotion],
-        description: emotion_descriptions[emotion],
-        recommendation: emotion_recommendations[emotion]
-      };
-    }).sort((a, b) => b.probability - a.probability);
+        return {
+          name: emotion,
+          label: emotion.charAt(0).toUpperCase() + emotion.slice(1),
+          probability: prob,
+          probability_percent: prob * 100,
+          stress_score: stressScore,
+          stress_level: stressLevel,
+          icon: emotion_icons[emotion],
+          color: emotion_colors[emotion],
+          description: emotion_descriptions[emotion],
+          recommendation: emotion_recommendations[emotion],
+        };
+      })
+      .sort((a, b) => b.probability - a.probability);
   };
 
   const captureFrame = async () => {
+    if (!cameraReady) {
+      const granted = await requestCameraAccess();
+      if (!granted) {
+        return null;
+      }
+    }
+
     if (webcamRef.current) {
       const imageSrc = webcamRef.current.getScreenshot();
+      if (!imageSrc) {
+        setError(
+          "Unable to capture a frame from the camera. Please try again.",
+        );
+        return null;
+      }
       return imageSrc;
     }
+
+    setError("Camera is unavailable. Please refresh the page and try again.");
     return null;
   };
 
@@ -138,6 +234,15 @@ const CameraAssessment = () => {
     setResult(null);
     setShowResults(false);
     startTime.current = Date.now();
+
+    if (!cameraReady) {
+      const granted = await requestCameraAccess();
+      if (!granted) {
+        setIsCapturing(false);
+        setLoading(false);
+        return;
+      }
+    }
 
     try {
       const image = await captureFrame();
@@ -158,7 +263,7 @@ const CameraAssessment = () => {
         setError(response.error || "Analysis failed");
       }
     } catch (err) {
-      setError(err.error || "An error occurred");
+      setError(err?.error || err?.message || "An error occurred");
     } finally {
       setIsCapturing(false);
       setLoading(false);
@@ -173,6 +278,15 @@ const CameraAssessment = () => {
     setShowResults(false);
     setFrames([]);
     startTime.current = Date.now();
+
+    if (!cameraReady) {
+      const granted = await requestCameraAccess();
+      if (!granted) {
+        setLoading(false);
+        setIsStreaming(false);
+        return;
+      }
+    }
 
     let capturedFrames = [];
     let captureCount = 0;
@@ -191,7 +305,7 @@ const CameraAssessment = () => {
             setShowResults(true);
           }
         } catch (err) {
-          setError(err.error || "Stream analysis failed");
+          setError(err?.error || err?.message || "Stream analysis failed");
         }
         setLoading(false);
         setIsStreaming(false);
@@ -224,16 +338,6 @@ const CameraAssessment = () => {
     };
   }, []);
 
-  const getStressLevelColor = (level) => {
-    const colors = {
-      Low: "text-emerald-600",
-      Moderate: "text-amber-600",
-      High: "text-rose-600",
-      Severe: "text-red-700",
-    };
-    return colors[level] || "text-gray-500";
-  };
-
   const getStressLevelBg = (level) => {
     const colors = {
       Low: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -254,15 +358,6 @@ const CameraAssessment = () => {
     return icons[level] || "❓";
   };
 
-  const getPriorityColor = (priority) => {
-    const colors = {
-      high: "border-l-4 border-rose-500 bg-rose-50/50",
-      medium: "border-l-4 border-amber-500 bg-amber-50/50",
-      low: "border-l-4 border-indigo-500 bg-indigo-50/50",
-    };
-    return colors[priority] || "border-l-4 border-gray-300";
-  };
-
   const getScoreColor = (score) => {
     if (score < 25) return "text-emerald-600";
     if (score < 45) return "text-amber-600";
@@ -278,7 +373,7 @@ const CameraAssessment = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 py-8 px-4">
+    <div className="min-h-screen bg-linear-to-br from-slate-50 via-white to-indigo-50/30 py-8 px-4">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -320,9 +415,7 @@ const CameraAssessment = () => {
                       <h2 className="text-sm font-semibold text-slate-900">
                         Camera Feed
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        Position your face in the frame
-                      </p>
+                      <p className="text-xs text-slate-500">{cameraStatus}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -359,33 +452,52 @@ const CameraAssessment = () => {
                       Duration: {formatDuration(sessionSeconds)}
                     </div>
                   </div>
-                  
+
                   {/* Right stats: Overall Stress Status */}
                   <div className="bg-slate-900/85 backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-lg text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-lg">
                     <span>Stress Status:</span>
-                    <span className={`inline-flex items-center gap-1.5 ${
-                      result?.stress_status === "STRESSED"
-                        ? "text-rose-400 font-bold"
-                        : result?.stress_status === "NOT STRESSED"
-                          ? "text-emerald-400 font-bold"
-                          : "text-slate-400"
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${
+                    <span
+                      className={`inline-flex items-center gap-1.5 ${
                         result?.stress_status === "STRESSED"
-                          ? "bg-rose-500 animate-pulse"
+                          ? "text-rose-400 font-bold"
                           : result?.stress_status === "NOT STRESSED"
-                            ? "bg-emerald-500"
-                            : "bg-slate-400"
-                      }`} />
+                            ? "text-emerald-400 font-bold"
+                            : "text-slate-400"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          result?.stress_status === "STRESSED"
+                            ? "bg-rose-500 animate-pulse"
+                            : result?.stress_status === "NOT STRESSED"
+                              ? "bg-emerald-500"
+                              : "bg-slate-400"
+                        }`}
+                      />
                       {result?.stress_status || "INITIALIZING"}
                     </span>
                   </div>
                 </div>
 
                 <Webcam
+                  key={cameraKey}
                   ref={webcamRef}
                   audio={false}
                   screenshotFormat="image/jpeg"
+                  screenshotQuality={0.92}
+                  playsInline
+                  onUserMedia={() => {
+                    setCameraReady(true);
+                    setCameraStatus("Camera ready");
+                    setError("");
+                  }}
+                  onUserMediaError={() => {
+                    setCameraReady(false);
+                    setCameraStatus("Camera access denied");
+                    setError(
+                      "Camera access was denied. Please allow camera access and try again.",
+                    );
+                  }}
                   videoConstraints={{
                     width: 640,
                     height: 480,
@@ -448,7 +560,7 @@ const CameraAssessment = () => {
                 <div className="flex items-center gap-3">
                   <button
                     onClick={handleSingleCapture}
-                    disabled={loading || isStreaming}
+                    disabled={loading || isStreaming || isCapturing}
                     className="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-medium rounded-lg transition-all duration-200 shadow-sm hover:shadow flex items-center justify-center gap-2"
                   >
                     {loading && !isStreaming ? (
@@ -458,7 +570,9 @@ const CameraAssessment = () => {
                     )}
                     {loading && !isStreaming
                       ? "Analyzing..."
-                      : "Capture & Analyze"}
+                      : isCapturing
+                        ? "Capturing..."
+                        : "Capture & Analyze"}
                   </button>
 
                   <button
@@ -491,6 +605,19 @@ const CameraAssessment = () => {
                   </div>
                 )}
 
+                {!cameraReady && (
+                  <div className="mt-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={requestCameraAccess}
+                      disabled={cameraRequesting}
+                      className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-medium rounded-lg transition-colors"
+                    >
+                      {cameraRequesting ? "Requesting..." : "Enable Camera"}
+                    </button>
+                  </div>
+                )}
+
                 {frames.length > 0 && (
                   <div className="mt-4">
                     <div className="flex items-center justify-between mb-2">
@@ -519,9 +646,9 @@ const CameraAssessment = () => {
 
           {/* Results Section - 2 columns */}
           <div className="lg:col-span-2">
-            <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 h-full min-h-[500px]">
+            <div className="bg-white rounded-2xl shadow-lg border border-slate-200/60 h-full min-h-125">
               {showResults && result ? (
-                <div className="p-5 space-y-4 max-h-[600px] overflow-y-auto custom-scrollbar">
+                <div className="p-5 space-y-4 max-h-150 overflow-y-auto custom-scrollbar">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                       <span className="w-6 h-6 rounded-lg bg-indigo-100 flex items-center justify-center text-xs">
@@ -535,7 +662,7 @@ const CameraAssessment = () => {
                   </div>
 
                   {/* Stress Score */}
-                  <div className="bg-gradient-to-br from-slate-50 to-slate-100/50 rounded-xl p-5 text-center border border-slate-200/60">
+                  <div className="bg-linear-to-br from-slate-50 to-slate-100/50 rounded-xl p-5 text-center border border-slate-200/60">
                     <div className="relative inline-block">
                       <svg className="w-28 h-28 transform -rotate-90">
                         <circle
@@ -591,7 +718,9 @@ const CameraAssessment = () => {
                       </h4>
 
                       <div className="text-center mb-5 bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-                        <span className="text-xs text-slate-400 font-medium block uppercase tracking-wider mb-1">Dominant State</span>
+                        <span className="text-xs text-slate-400 font-medium block uppercase tracking-wider mb-1">
+                          Dominant State
+                        </span>
                         <div
                           className="text-4xl mb-1"
                           style={{
@@ -611,71 +740,95 @@ const CameraAssessment = () => {
                       </div>
 
                       <div className="space-y-3">
-                        {getEmotionDetailsFallback(result.emotions).map((emotionData) => {
-                          const isExpanded = expandedEmotion === emotionData.name;
-                          return (
-                            <div 
-                              key={emotionData.name} 
-                              className={`bg-white rounded-lg border transition-all duration-200 ${
-                                isExpanded ? 'border-indigo-400 ring-2 ring-indigo-50 shadow-md' : 'border-slate-100 hover:border-slate-200 shadow-sm'
-                              }`}
-                            >
-                              {/* Main Emotion Row */}
-                              <div 
-                                onClick={() => setExpandedEmotion(isExpanded ? null : emotionData.name)}
-                                className="p-3 flex items-center justify-between cursor-pointer select-none"
+                        {getEmotionDetailsFallback(result.emotions).map(
+                          (emotionData) => {
+                            const isExpanded =
+                              expandedEmotion === emotionData.name;
+                            return (
+                              <div
+                                key={emotionData.name}
+                                className={`bg-white rounded-lg border transition-all duration-200 ${
+                                  isExpanded
+                                    ? "border-indigo-400 ring-2 ring-indigo-50 shadow-md"
+                                    : "border-slate-100 hover:border-slate-200 shadow-sm"
+                                }`}
                               >
-                                <div className="flex items-center gap-2.5">
-                                  <div 
-                                    className="w-8 h-8 rounded-full flex items-center justify-center text-lg"
-                                    style={{ backgroundColor: `${emotionData.color}15`, color: emotionData.color }}
-                                  >
-                                    {emotionData.icon}
+                                {/* Main Emotion Row */}
+                                <div
+                                  onClick={() =>
+                                    setExpandedEmotion(
+                                      isExpanded ? null : emotionData.name,
+                                    )
+                                  }
+                                  className="p-3 flex items-center justify-between cursor-pointer select-none"
+                                >
+                                  <div className="flex items-center gap-2.5">
+                                    <div
+                                      className="w-8 h-8 rounded-full flex items-center justify-center text-lg"
+                                      style={{
+                                        backgroundColor: `${emotionData.color}15`,
+                                        color: emotionData.color,
+                                      }}
+                                    >
+                                      {emotionData.icon}
+                                    </div>
+                                    <div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-semibold text-slate-900">
+                                          {emotionData.label}
+                                        </span>
+                                        <span className="text-[10px] font-medium text-slate-500">
+                                          (
+                                          {(
+                                            emotionData.probability * 100
+                                          ).toFixed(0)}
+                                          %)
+                                        </span>
+                                      </div>
+                                      <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+                                        <div
+                                          className="h-full rounded-full transition-all duration-500"
+                                          style={{
+                                            width: `${emotionData.probability * 100}%`,
+                                            backgroundColor: emotionData.color,
+                                          }}
+                                        />
+                                      </div>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-xs font-semibold text-slate-900">{emotionData.label}</span>
-                                      <span className="text-[10px] font-medium text-slate-500">
-                                        ({(emotionData.probability * 100).toFixed(0)}%)
-                                      </span>
-                                    </div>
-                                    <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
-                                      <div
-                                        className="h-full rounded-full transition-all duration-500"
-                                        style={{
-                                          width: `${emotionData.probability * 100}%`,
-                                          backgroundColor: emotionData.color,
-                                        }}
-                                      />
-                                    </div>
+
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-slate-400 text-[10px]">
+                                      {isExpanded ? "▲" : "▼"}
+                                    </span>
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-2">
-                                  <span className="text-slate-400 text-[10px]">
-                                    {isExpanded ? "▲" : "▼"}
-                                  </span>
-                                </div>
+                                {/* Expanded Details */}
+                                {isExpanded && (
+                                  <div className="px-3 pb-3 pt-2 border-t border-slate-50 bg-slate-50/30 rounded-b-lg space-y-2">
+                                    <div>
+                                      <p className="text-[11px] font-semibold text-slate-700">
+                                        Emotion Detail:
+                                      </p>
+                                      <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+                                        {emotionData.description}
+                                      </p>
+                                    </div>
+                                    <div>
+                                      <p className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
+                                        <span>💡</span> Recommended Action:
+                                      </p>
+                                      <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5 font-medium">
+                                        {emotionData.recommendation}
+                                      </p>
+                                    </div>
+                                  </div>
+                                )}
                               </div>
-
-                              {/* Expanded Details */}
-                              {isExpanded && (
-                                <div className="px-3 pb-3 pt-2 border-t border-slate-50 bg-slate-50/30 rounded-b-lg space-y-2">
-                                  <div>
-                                    <p className="text-[11px] font-semibold text-slate-700">Emotion Detail:</p>
-                                    <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">{emotionData.description}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
-                                      <span>💡</span> Recommended Action:
-                                    </p>
-                                    <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5 font-medium">{emotionData.recommendation}</p>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                            );
+                          },
+                        )}
                       </div>
                     </div>
                   )}
@@ -738,7 +891,7 @@ const CameraAssessment = () => {
                 </div>
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-center p-8">
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-100 to-indigo-50 flex items-center justify-center mb-4">
+                  <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-indigo-100 to-indigo-50 flex items-center justify-center mb-4">
                     <span className="text-3xl">📸</span>
                   </div>
                   <h3 className="text-base font-semibold text-slate-700">
