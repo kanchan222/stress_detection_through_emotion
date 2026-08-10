@@ -619,3 +619,4 @@ def detect_stress_stream():
         db.session.rollback()
         print(f"❌ Error in detect_stress_stream: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
+

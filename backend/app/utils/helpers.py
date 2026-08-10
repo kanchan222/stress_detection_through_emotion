@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 
 def format_response(success: bool, data: Any = None, message: str = None, error: str = None) -> Dict[str, Any]:
@@ -25,7 +25,7 @@ def get_current_timestamp() -> str:
     """
     Get current timestamp in ISO format
     """
-    return datetime.utcnow().isoformat()
+    return datetime.now(timezone.utc).isoformat()
 
 def validate_email(email: str) -> bool:
     """

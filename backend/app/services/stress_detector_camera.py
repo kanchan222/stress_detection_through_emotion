@@ -1,6 +1,6 @@
 import numpy as np
 from typing import Dict, Any, List
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 
 class StressDetectorCamera:
@@ -94,7 +94,7 @@ class StressDetectorCamera:
             'emotions': emotions,
             'emotion_analysis': emotion_analysis,
             'raw_features': features,
-            'timestamp': datetime.utcnow().isoformat(),
+            'timestamp': datetime.now(timezone.utc).isoformat(),
             'heart_rate': float(features.get('heart_rate', 72))
         }
     

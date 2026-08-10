@@ -56,13 +56,8 @@ const History = () => {
       // Define CSV headers
       const headers = [
         "Date & Time",
-        "Stress Score",
+        "Stress Score (/100)",
         "Stress Level",
-        "Heart Rate (BPM)",
-        "Sleep Quality (1-10)",
-        "Anxiety Level (1-10)",
-        "Physical Activity (mins)",
-        "Work Hours",
         "Stress Factors",
       ];
 
@@ -76,13 +71,8 @@ const History = () => {
           minute: "2-digit",
           second: "2-digit",
         }),
-        item.score || "N/A",
+        Math.round(item.score) || "N/A", // Round to whole number
         item.stress_level || "N/A",
-        item.heart_rate || "N/A",
-        item.sleep_quality || "N/A",
-        item.anxiety_level || "N/A",
-        item.physical_activity || "N/A",
-        item.work_hours || "N/A",
         item.stress_factors || "",
       ]);
 
@@ -152,6 +142,12 @@ const History = () => {
       hour: "2-digit",
       minute: "2-digit",
     });
+  };
+
+  // Format score to whole number out of 100
+  const formatScore = (score) => {
+    if (score === null || score === undefined) return "N/A";
+    return Math.round(score);
   };
 
   if (loading && assessments.length === 0) {
@@ -255,7 +251,7 @@ const History = () => {
               <p className="text-xs text-gray-500 font-medium">Average Score</p>
               <p className="text-xl font-bold text-gray-900">
                 {Math.round(
-                  assessments.reduce((sum, a) => sum + a.score, 0) /
+                  assessments.reduce((sum, a) => sum + (a.score || 0), 0) /
                     assessments.length,
                 )}
               </p>
@@ -272,7 +268,7 @@ const History = () => {
             <div className="bg-gray-50 rounded-xl p-4">
               <p className="text-xs text-gray-500 font-medium">Highest Score</p>
               <p className="text-xl font-bold text-rose-500">
-                {Math.max(...assessments.map((a) => a.score))}
+                {Math.round(Math.max(...assessments.map((a) => a.score || 0)))}
               </p>
             </div>
           </div>
@@ -286,25 +282,10 @@ const History = () => {
                     Date & Time
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Score
+                    Score (/100)
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Level
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden sm:table-cell">
-                    Heart Rate
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
-                    Sleep Quality
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell">
-                    Anxiety Level
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">
-                    Physical Activity
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">
-                    Work Hours
                   </th>
                 </tr>
               </thead>
@@ -318,7 +299,7 @@ const History = () => {
                       {formatDate(assessment.created_at)}
                     </td>
                     <td className="px-4 py-3 text-sm font-semibold text-gray-900 whitespace-nowrap">
-                      {assessment.score}
+                      {formatScore(assessment.score)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span
@@ -326,21 +307,6 @@ const History = () => {
                       >
                         {assessment.stress_level}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap hidden sm:table-cell">
-                      {assessment.heart_rate || "-"}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap hidden md:table-cell">
-                      {assessment.sleep_quality || "-"}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap hidden md:table-cell">
-                      {assessment.anxiety_level || "-"}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap hidden lg:table-cell">
-                      {assessment.physical_activity || "-"}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600 whitespace-nowrap hidden lg:table-cell">
-                      {assessment.work_hours || "-"}
                     </td>
                   </tr>
                 ))}

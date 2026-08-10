@@ -94,7 +94,15 @@ const Charts = ({ assessments }) => {
     fear: 1,
     angry: 0,
   };
-  const emotionLabels = ["Angry", "Fear", "Sad", "Disgust", "Neutral", "Surprise", "Happy"];
+  const emotionLabels = [
+    "Angry",
+    "Fear",
+    "Sad",
+    "Disgust",
+    "Neutral",
+    "Surprise",
+    "Happy",
+  ];
 
   const emotionValues = sortedData.map((item) => {
     let emotion = "neutral";

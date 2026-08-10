@@ -1,5 +1,5 @@
 from flask_sqlalchemy import SQLAlchemy
-from datetime import datetime
+from datetime import datetime, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
@@ -48,6 +48,10 @@ class StressAssessment(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     def to_dict(self):
+        created_at = None
+        if self.created_at:
+            created_at = self.created_at.replace(tzinfo=timezone.utc).isoformat()
+
         return {
             'id': self.id,
             'user_id': self.user_id,
@@ -61,15 +65,19 @@ class StressAssessment(db.Model):
             'work_hours': self.work_hours,
             'stress_factors': self.stress_factors,
             'assessment_type': self.assessment_type,
-            'created_at': self.created_at.isoformat() if self.created_at else None
+            'created_at': created_at
         }
     
     def to_summary(self):
+        created_at = None
+        if self.created_at:
+            created_at = self.created_at.replace(tzinfo=timezone.utc).isoformat()
+
         return {
             'id': self.id,
             'score': self.score,
             'stress_level': self.stress_level,
-            'created_at': self.created_at.isoformat() if self.created_at else None
+            'created_at': created_at
         }
 
 class StressRecommendation(db.Model):
